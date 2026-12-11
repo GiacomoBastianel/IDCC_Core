@@ -9,6 +9,7 @@ Usage:
     python scripts/fetch_jao.py --start 2025-01-01 --end 2025-02-01
     python scripts/fetch_jao.py --only atc_b sx_2         # just some datasets
     python scripts/fetch_jao.py --time-budget 30          # stop after ~30 minutes (progress is kept)
+    python scripts/fetch_jao.py --fill-gaps               # first ask JAO again for every delivery day still missing
 """
 from __future__ import annotations
 
@@ -123,11 +124,38 @@ def get(endpoint: str, d_from: pd.Timestamp, d_to: pd.Timestamp) -> list[dict]:
     raise RuntimeError(f"giving up on {endpoint} {d_from} - {d_to}")
 
 
+def stored_days(ds: str) -> set:
+    days: set = set()
+    for f in (RAW / ds).glob("*.csv.gz"):
+        t = pd.to_datetime(pd.read_csv(f, usecols=["dateTimeUtc"])["dateTimeUtc"], utc=True)
+        days |= set(t.dt.tz_convert(TZ).dt.strftime("%Y-%m-%d"))
+    return days
+
+
+def fill_gaps(keys: list[str], today: pd.Timestamp, t0: float, budget_min: float) -> None:
+    """JAO sometimes publishes a day late (or never, e.g. a failed auction): ask again for every day still missing."""
+    for ds in keys:
+        endpoint, first = DATASETS[ds]
+        have = stored_days(ds)
+        if not have:
+            continue
+        missing = [d for d in pd.date_range(pd.Timestamp(first, tz=TZ), today - pd.Timedelta(days=1), freq="D").strftime("%Y-%m-%d") if d not in have]
+        got: list[dict] = []
+        for d in missing:
+            if (time.time() - t0) / 60 > budget_min:
+                break
+            day = pd.Timestamp(d, tz=TZ)
+            got += get(endpoint, day, day.replace(hour=23, minute=59))
+        n = save(ds, got)
+        print(f"gaps {ds}: {len(missing)} days missing, {n} rows recovered", flush=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--start", help="first delivery day (YYYY-MM-DD), default: continue")
     ap.add_argument("--end", help="last delivery day (YYYY-MM-DD), default: tomorrow")
     ap.add_argument("--only", nargs="*", help="dataset keys to fetch (default: all)")
+    ap.add_argument("--fill-gaps", action="store_true", help="re-request delivery days missing from the stored history")
     ap.add_argument("--time-budget", type=float, default=300, help="stop starting new requests after this many minutes")
     args = ap.parse_args()
 
@@ -136,6 +164,8 @@ def main() -> int:
     end = pd.Timestamp(args.end, tz=TZ) if args.end else today + pd.Timedelta(days=1)
     end = end.replace(hour=23, minute=59)
     keys = args.only or list(DATASETS)
+    if args.fill_gaps:
+        fill_gaps(keys, today, t0, args.time_budget / 2)
 
     # round-robin over the datasets in 2-week slices, so an interrupted run leaves all datasets at about
     # the same date (the next run continues from there)

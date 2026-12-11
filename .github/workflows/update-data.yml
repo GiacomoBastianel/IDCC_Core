@@ -53,6 +53,8 @@ jobs:
           ONLY: ${{ github.event.inputs.only }}
         run: |
           ARGS="--time-budget 240"
+          # once a day (first run, ~04:41 UTC) also ask JAO again for days that are still missing
+          if [ "$(date -u +%H)" = "04" ]; then ARGS="$ARGS --fill-gaps"; fi
           if [ -n "$START" ]; then ARGS="$ARGS --start $START"; fi
           if [ -n "$END" ]; then ARGS="$ARGS --end $END"; fi
           if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi

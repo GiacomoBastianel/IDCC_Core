@@ -112,7 +112,7 @@
         for (const arr of Object.values(f[cat])) for (let j = 0; j < n; j++) if (arr[j] != null) m[j] = 1;
         masks[cat] = m;
       }
-      for (const [cat, par] of Object.entries(PARENT)) if (!masks[cat] && masks[par]) { masks[cat] = masks[par]; f[cat] = {}; }
+      for (const [cat, par] of Object.entries(PARENT)) if ((!masks[cat] || !masks[cat].some(Boolean)) && masks[par]) { masks[cat] = masks[par]; f[cat] = f[cat] || {}; }
       for (const [cat, m] of Object.entries(masks)) {
         const av = (A[cat] = A[cat] || new Uint8Array(N)), dc = (D[cat] = D[cat] || {});
         for (let j = 0; j < n; j++) if (m[j]) av[off + j] = 1;
