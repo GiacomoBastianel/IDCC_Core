@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Core intraday capacity and auctions</title>
+<meta name="description" content="Core intraday capacity calculation (IDCC a–e) and intraday auction (IDA1–3) results per border, from JAO data.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="idcc.css">
+</head>
+<body>
+<header class="top sticky">
+  <div class="title">
+    <h1>Core intraday capacity &amp; auctions</h1>
+    <p class="sub" id="range-label">Loading data…</p>
+  </div>
+  <div class="controls" role="group" aria-label="Time period">
+    <span class="stepper">
+      <button class="chip" id="prev" title="Previous period (←)" aria-label="Previous period">◀</button>
+      <button class="chip" id="next" title="Next period (→)" aria-label="Next period">▶</button>
+    </span>
+    <div class="chips" id="quick">
+      <button data-p="all" class="chip">All time</button>
+      <button data-p="last1" class="chip">1 day</button>
+      <button data-p="last7" class="chip">7 days</button>
+      <button data-p="last30" class="chip">30 days</button>
+      <button data-p="last90" class="chip">90 days</button>
+      <button data-p="last365" class="chip">12 months</button>
+    </div>
+    <label class="field">Year <select id="year"><option value="">–</option></select></label>
+    <label class="field">Month <select id="month"><option value="">–</option></select></label>
+    <div class="field custom">
+      <input type="date" id="from" aria-label="From date">
+      <span aria-hidden="true">→</span>
+      <input type="date" id="to" aria-label="To date">
+      <button id="apply" class="chip">Apply</button>
+    </div>
+  </div>
+  <nav class="jump" aria-label="Sections">
+    <a href="#sec-process">Process</a>
+    <a href="#sec-overview">Map &amp; borders</a>
+    <a href="#sec-series">Capacity over time</a>
+    <a href="#sec-hour">By hour</a>
+    <a href="#sec-month">By month</a>
+    <a href="#sec-about">How to read</a>
+  </nav>
+</header>
+
+<main>
+  <section id="sec-process" class="process">
+    <div class="flow-strip" id="strip" role="tablist" aria-label="Step of the intraday process"></div>
+    <div class="explain" id="explain"></div>
+  </section>
+
+  <section id="sec-overview" class="overview">
+    <div class="map-wrap">
+      <div id="map" aria-label="Map of Core zones and borders"></div>
+      <div class="map-options">
+        <div class="opt-row"><span class="opt-k">Borders</span>
+          <div class="seg small" role="group" aria-label="Border metric" id="bmetric">
+            <button data-b="atc" class="on">ATC offered</button>
+            <button data-b="sx">Allocated</button>
+            <button data-b="util">Utilisation</button>
+            <button data-b="cong">Congested</button>
+          </div>
+        </div>
+        <div class="opt-row"><span class="opt-k">Zones</span>
+          <div class="seg small" role="group" aria-label="Zone metric" id="zmetric">
+            <button data-zm="np" class="on">IDA net position</button>
+            <button data-zm="mx">Max export</button>
+            <button data-zm="mi">Max import</button>
+            <button data-zm="none">None</button>
+          </div>
+        </div>
+      </div>
+      <div class="legend" id="legend" aria-hidden="true"></div>
+    </div>
+    <div class="card table-card">
+      <div class="table-head">
+        <h2 id="table-title">Borders</h2>
+        <span class="sub" id="core-summary"></span>
+      </div>
+      <div class="filter-row" id="filter-row"></div>
+      <div class="table-wrap"><table id="table"></table></div>
+      <p class="note" id="table-note"></p>
+    </div>
+  </section>
+
+  <section class="detail">
+    <div class="detail-head">
+      <h2 id="dir-title">Border</h2>
+      <div class="dir-tools">
+        <button class="chip small" id="swap" title="Opposite direction (S)">⇄ Opposite direction</button>
+        <label class="field">Border <select id="border-sel"></select></label>
+      </div>
+    </div>
+    <div class="stats" id="dir-stats"></div>
+
+    <div class="card" id="sec-series">
+      <div class="card-head">
+        <h3 id="series-title">Capacity over time</h3>
+        <div class="card-tools">
+          <button class="chip small" id="zoom-reset">Reset zoom</button>
+          <button class="chip small" id="zoom-apply">Use zoomed range as period</button>
+        </div>
+      </div>
+      <div class="chart-box tall"><canvas id="c-series"></canvas></div>
+      <p class="note" id="series-note"></p>
+    </div>
+
+    <div class="grid2">
+      <div class="card" id="sec-hour">
+        <div class="card-head"><h3>ATC offered by hour of day, every step</h3></div>
+        <div class="chart-box"><canvas id="c-stages"></canvas></div>
+        <p class="note">Mean ATC in this direction for each hour of the delivery day (local time), per calculation.
+          Later calculations only cover the rest of the day: IDCC(c) from 06:00, IDCC(d) from 12:00, IDCC(e) from 18:00.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3 id="hour-title">Auction result by hour of day</h3></div>
+        <div class="chart-box"><canvas id="c-hour"></canvas></div>
+        <p class="note" id="hour-note"></p>
+      </div>
+    </div>
+    <div class="card" id="sec-month">
+      <div class="card-head"><h3 id="month-title">By month</h3></div>
+      <div class="chart-box"><canvas id="c-month"></canvas></div>
+      <p class="note">Click a month to select it as the period.</p>
+    </div>
+  </section>
+
+  <section class="card about" id="sec-about">
+    <h2>How to read this page</h2>
+    <div class="about-grid">
+      <div>
+        <h3>The intraday process in Core</h3>
+        <p>After the day-ahead auction (SDAC, noon D-1), Core TSOs recalculate cross-zonal capacity several times. Each calculation
+          (IDCC) ends in <b>ATCs</b>: a capacity per border and direction that the intraday market can still use. Some of them feed an
+          <b>intraday auction</b> (IDA1, IDA2, IDA3), the others go to <b>continuous trading</b> (SIDC). Pick a step in the strip at the top
+          (or press 1–5) to see the capacity of that step and, for an auction, what it allocated.</p>
+      </div>
+      <div>
+        <h3>Definitions</h3>
+        <ul class="howto">
+          <li><b>ATC offered</b>: JAO “Final ATCs for SIDC” of the calculation, mean over the hours. A negative published ATC (capacity already allocated
+            exceeds the new domain) offers nothing and counts as 0; how often that happens is shown as “ATC &lt; 0”.</li>
+          <li><b>Allocated</b>: IDA scheduled exchange in that direction (MW).</li>
+          <li><b>Utilisation</b>: allocated ÷ ATC offered, summed over the hours where both are published.</li>
+          <li><b>Congested</b>: share of quarter-hours where the IDA price spread in that direction is positive, i.e. the importing zone cleared at a higher price.</li>
+          <li><b>Spread</b>: mean positive IDA price difference in the direction (€/MWh). <b>Congestion income</b>: JAO gross congestion income of the border (both directions).</li>
+          <li><b>Max export / import</b>: highest and lowest Core net position the final flow-based domain allows (JAO “Max Net Positions”).</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Caveats</h3>
+        <ul class="howto">
+          <li>Values are hourly means of the 15-minute data; congestion is counted per quarter-hour.</li>
+          <li>Continuous trading carries on between a calculation and the next auction, so the capacity the auction actually used can differ from the published ATC:
+            utilisation can exceed 100% now and then, and a border can be congested below its published ATC.</li>
+          <li>IDCC(d) data start on 5 May 2026 and IDCC(e) on 14 Oct 2026. Earlier IDA3 results are shown without a matching capacity.</li>
+          <li>If an auction fails, JAO publishes zeros for it.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    Data: <a href="https://publicationtool.jao.eu/coreID/" target="_blank" rel="noopener">JAO Publication Tool, Core intraday</a>
+    (IDCC(a)–(e) final ATCs and max net positions; IDA1–3 net positions, scheduled exchanges, price spreads and congestion income), updated several times a day.
+    Borders: Natural Earth. <span id="generated"></span>
+  </footer>
+</main>
+
+<div class="dom-tip" id="tip" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hammer.js/2.0.8/hammer.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+name: Update data
+
+on:
+  schedule:
+    # times in UTC; shortly after the JAO publications (CET): IDCC(c) 05:00, IDA3 results ~10:25,
+    # IDCC(a) + IDA1 results ~15:25, IDCC(e) 17:00, IDCC(b) + IDA2 results ~22:25
+    - cron: "41 4 * * *"
+    - cron: "47 9 * * *"
+    - cron: "47 14 * * *"
+    - cron: "37 16 * * *"
+    - cron: "53 21 * * *"
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Re-download from this delivery day (YYYY-MM-DD). Empty = continue from the last stored day"
+        required: false
+        default: ""
+      end:
+        description: "Last delivery day (YYYY-MM-DD). Empty = tomorrow"
+        required: false
+        default: ""
+      only:
+        description: "Only these datasets, space separated (e.g. 'atc_b sx_2'). Empty = all"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download new data from JAO
+        env:
+          START: ${{ github.event.inputs.start }}
+          END: ${{ github.event.inputs.end }}
+          ONLY: ${{ github.event.inputs.only }}
+        run: |
+          ARGS="--time-budget 240"
+          if [ -n "$START" ]; then ARGS="$ARGS --start $START"; fi
+          if [ -n "$END" ]; then ARGS="$ARGS --end $END"; fi
+          if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
+          python scripts/fetch_jao.py $ARGS
+
+      - name: Build the page data
+        run: python scripts/build.py
+
+      - name: Commit and push if anything changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p data docs/data && git add -A data docs
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update JAO data ($(date -u +%Y-%m-%dT%H:%MZ))"
+            git pull --rebase --quiet || true
+            git push
+          fi
