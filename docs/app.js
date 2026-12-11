@@ -77,9 +77,11 @@
   const KEYS = () => ({ atc: DIRS, neg: DIRS, init: DIRS, sx: DIRS, cong: DIRS, ps: BORDERS, ci: BORDERS, np: META.zones, mnpmin: META.zones, mnpmax: META.zones });
   const PARENT = { neg: "atc", cong: "ps" };   // a category missing from a file is all zero where its parent has data
 
+  async function loadGeo() {
+    [GEO, CONTEXT, BORD] = await Promise.all([get("data/core_zones.geojson"), get("data/context.geojson").catch(() => null), get("data/borders.json")]);
+  }
   async function loadMeta() {
     META = await get("data/meta.json");
-    [GEO, CONTEXT, BORD] = await Promise.all([get("data/core_zones.geojson"), get("data/context.geojson").catch(() => null), get("data/borders.json")]);
     BORDERS = META.borders; DIRS = BORDERS.flatMap((b) => [b, rev(b)]);
     T0 = Date.parse(META.first); N = Math.round((Date.parse(META.last) - T0) / H) + 1;
     dayKey = new Array(N); localHour = new Uint8Array(N); days = []; dayStart = [];
@@ -227,7 +229,7 @@
         <dt>Delivery covered</dt><dd>${s.deliv}</dd><dt>Data in JAO from</dt><dd>${s.from}</dd></dl>`;
     void r;
   }
-  function setStage(k) { state.stage = k; render(); }
+  function setStage(k) { state.stage = k; if (META) render(); }
 
   // ---------- map ----------
   function buildMap() {
@@ -238,7 +240,7 @@
       style: () => ({ weight: 1, color: dark ? "#191919" : "#ffffff", fillOpacity: 0.85, fillColor: MID }),
       onEachFeature: (f, layer) => {
         const z = f.properties.zone; zoneShapes[z] = layer; labelPts[z] = f.properties.label;
-        layer.on("click", () => { state.zone = state.zone === z ? "" : z; render(); });
+        layer.on("click", () => { if (!META) return; state.zone = state.zone === z ? "" : z; render(); });
         layer.on("mouseover", () => layer.setStyle({ weight: 2.5 }));
         layer.on("mouseout", () => layer.setStyle({ weight: z === state.zone ? 2.5 : 1 }));
       },
@@ -625,9 +627,40 @@
     writeHash();
   }
 
+  function noData(msg) {
+    // draw the strip and an empty map so the page still explains itself while the first download runs
+    state.stage = SK.includes(new URLSearchParams(location.hash.slice(1)).get("s")) ? new URLSearchParams(location.hash.slice(1)).get("s") : state.stage;
+    buildStrip();
+    $("#strip").querySelectorAll("button.step").forEach((b) => b.addEventListener("click", () => { state.stage = b.dataset.s; noDataStage(); }));
+    noDataStage();
+    buildMap();
+    for (const [z, layer] of Object.entries(zoneShapes)) {
+      layer.setStyle({ fillColor: css("--surface-2"), fillOpacity: 0.9 });
+      L.marker(labelPts[z], { interactive: false, icon: L.divIcon({ className: "", iconSize: [0, 0], html: `<div class="zone-label">${zshort(z)}</div>` }) }).addTo(labelLayer);
+    }
+    const notice = `<b>No data yet.</b> ${msg}`;
+    $("#legend").innerHTML = `<div class="hint" style="max-width:300px;color:var(--text)">${notice}</div>`;
+    $("#table-title").textContent = "Borders";
+    $("#table").innerHTML = "";
+    $("#table-note").innerHTML = notice;
+    $("#range-label").textContent = "Waiting for the first data download from JAO";
+    $("#dir-stats").innerHTML = `<p class="note">${notice}</p>`;
+    document.querySelectorAll(".map-options button, .controls button, .controls select, .controls input, #swap, #border-sel, #zoom-reset, #zoom-apply").forEach((b) => { b.disabled = true; });
+  }
+  function noDataStage() {
+    const s = ST[state.stage];
+    $("#strip").querySelectorAll("button.step").forEach((b) => b.classList.toggle("on", b.dataset.s === s.k));
+    $("#explain").innerHTML = `<div><p>${s.text}</p></div><dl class="facts"><dt>Capacity</dt><dd>${s.calc}</dd><dt>Delivery covered</dt><dd>${s.deliv}</dd><dt>Data in JAO from</dt><dd>${s.from}</dd></dl>`;
+  }
+
   async function init() {
+    try { await loadGeo(); }
+    catch (e) { $("#range-label").textContent = `Could not load the map (${e.message}).`; return; }
     try { await loadMeta(); }
-    catch (e) { $("#range-label").textContent = `Could not load data (${e.message}). Has the GitHub Action run yet?`; return; }
+    catch (e) {
+      noData("The first download from the JAO Publication Tool is still running (GitHub Actions → Update data); the map, table and charts fill in when it finishes.");
+      return;
+    }
     $("#generated").textContent = `Last update ${META.generated.replace("T", " ").replace("Z", " UTC")}.`;
     readHash();
     buildStrip();

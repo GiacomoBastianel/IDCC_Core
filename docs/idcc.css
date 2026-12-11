@@ -51,7 +51,7 @@ td .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2p
 .step:first-child { clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%); padding-left: 12px; border-radius: 10px 0 0 10px; }
 .step.ref { background: var(--surface-2); cursor: default; color: var(--text-2); }
 .step:not(.ref):hover { background: var(--surface-2); }
-.step.on { background: var(--accent); color: #fff; }
+.step.on, .step.on:not(.ref):hover { background: var(--accent); color: #fff; }
 .step .when { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; display: block; }
 .step .name { font-weight: 600; font-size: 15px; display: block; white-space: nowrap; }
 .step .cap { font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
