@@ -1,4 +1,5 @@
 # Core intraday capacity & auctions
+The dashboard is available at [this link](https://giacomobastianel.github.io/IDCC_Core/#s=a&p=last30&d=DE_FR)
 
 What happens to cross-zonal capacity in the **Core intraday timeframe**, border by border: how much capacity each intraday
 capacity calculation (**IDCC(a)–(e)**) publishes, and what the intraday auctions (**IDA1, IDA2, IDA3**) do with it. Any period
